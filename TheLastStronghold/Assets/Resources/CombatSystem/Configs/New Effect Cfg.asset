@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5628070a6304c2d44be76903a63100c0, type: 3}
+  m_Name: New Effect Cfg
+  m_EditorClassIdentifier: 
+  codeName: effect1
+  activeEvent: 8
+  duration: []
+  paramsOnLevel: []
+  particleCfgs:
+  - {fileID: 11400000, guid: 0dc6a30269c76134c85f0ddf1ae5672a, type: 2}
+  rawDamage: 0
+  isBuff: 0
+  statOverrides: []
+  particleIds: 01000000

@@ -9,7 +9,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 6689169409513261822}
-  - component: {fileID: 8531668328766530968}
   - component: {fileID: 1484131402131303602}
   - component: {fileID: 7076478984107763039}
   - component: {fileID: 9044983884085011349}
@@ -20,6 +19,8 @@ GameObject:
   - component: {fileID: 4892825356318953603}
   - component: {fileID: 2815400840912971286}
   - component: {fileID: 6674936185948250511}
+  - component: {fileID: 2756210555886509910}
+  - component: {fileID: -5556111680430443049}
   m_Layer: 0
   m_Name: Enemy_B
   m_TagString: Untagged
@@ -43,20 +44,6 @@ Transform:
   - {fileID: 4005834705475532217}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &8531668328766530968
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 214632416439306737}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c4ce1725f8f193d42a2fe4ebf739c008, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  maxHealth: 100
-  currentHealth: 100
 --- !u!114 &1484131402131303602
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -82,25 +69,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 03d1485b07e24134a892252cd0be296b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  teamID: 0
-  classID: 
+  teamID: 
+  unitName: 
+  unitConfig: {fileID: 0}
   AttackPoint: {fileID: 0}
+  enemyID: enemy_02
   overrideMaxHealth: 0
-  autoDisableOnDeath: 0
-  deathDisableDelay: 2
   visualRootOverride: {fileID: 6897619188129653848}
-  visualDebug: 0
-  groundLayerMask:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  visualRoot: {fileID: 0}
-  visualYFollowSpeed: 15
-  visualPosSmooth: 10
-  groundRayDistance: 3
-  extraSink: -0.01
-  visualYawOffset: 90
-  visualRotationSpeed: 720
-  minMoveSqr: 0.001
 --- !u!114 &9044983884085011349
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -129,7 +104,7 @@ CapsuleCollider:
     serializedVersion: 2
     m_Bits: 0
   m_LayerOverridePriority: 0
-  m_IsTrigger: 0
+  m_IsTrigger: 1
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
@@ -171,18 +146,21 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 214632416439306737}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: dc93032bd03969742aae0f5da22d5874, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  walkSpeed: 2
-  runSpeed: 5
+  walkSpeed: 1
+  runSpeed: 3
   stoneApproachDistance: 20
-  stoppingDistance: 1
+  stoppingDistance: 2
   chaseRadius: 10
   thinkInterval: 0.4
   attackCooldown: 2
+  gravity: -9.81
+  moveSpeed: 5
+  rotationSpeed: 10
   attackPauseDuration: 1.2
   stoneTransform: {fileID: 0}
   stoneTag: Stone
@@ -205,7 +183,7 @@ Animator:
   m_GameObject: {fileID: 214632416439306737}
   m_Enabled: 1
   m_Avatar: {fileID: 9000000, guid: fda0d848774be5b43a0537c998ebabc5, type: 3}
-  m_Controller: {fileID: 9100000, guid: 1a153b4177c0a7944ab30807ab004f82, type: 2}
+  m_Controller: {fileID: 9100000, guid: a49ee5c9e859f2a4dadab14920b5f98b, type: 2}
   m_CullingMode: 0
   m_UpdateMode: 0
   m_ApplyRootMotion: 0
@@ -250,8 +228,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5102b53ad49358641bd6825422d7cb55, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  healthBarPrefab: {fileID: 5097030719241598700, guid: 9f15cf0106647ab4fafc472f52a1d105, type: 3}
+  healthBarPrefab: {fileID: 3953804613991994528, guid: eca4a3d883db35c4aa2582142091dff1, type: 3}
   attachPoint: {fileID: 5233825575383262164}
+  hpBarContainer: {fileID: 0}
+  ensureCanvasGroupOnPrefab: 1
+  destroyOnDisable: 1
 --- !u!114 &6674936185948250511
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -266,6 +247,115 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   maxHealth: 500
   currentHealth: 500
+--- !u!143 &2756210555886509910
+CharacterController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 214632416439306737}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 0
+  serializedVersion: 3
+  m_Height: 2
+  m_Radius: 0.5
+  m_SlopeLimit: 45
+  m_StepOffset: 0.3
+  m_SkinWidth: 0.08
+  m_MinMoveDistance: 0.001
+  m_Center: {x: 0, y: 1, z: 0}
+--- !u!114 &-5556111680430443049
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 214632416439306737}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d8f3c6a43e3e5fc4888d6f2489507cf7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  stoneTarget: {fileID: 0}
+  playerTarget: {fileID: 0}
+  agent: {fileID: 0}
+  animator: {fileID: 0}
+  healthComponent: {fileID: 0}
+  runSpeed: 3
+  walkSpeed: 1
+  rotationSpeed: 10
+  runDistance: 8
+  walkDistance: 5
+  attackRange: 3
+  aggroResetDistance: 20
+  aggroDuration: 6
+  staggerDuration: 0.25
+  staggerThreshold: 0.1
+  debugLogs: 0
+  attackSlotRadius: 3
+  slotsAroundTarget: 9
+  slotArriveThreshold: 3
+--- !u!1 &7058643580303698515
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4644354894670247739}
+  - component: {fileID: 2540788063755437913}
+  m_Layer: 7
+  m_Name: HeadPoint
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4644354894670247739
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7058643580303698515}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.2, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5233825575383262164}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1818360609 &2540788063755437913
+RotationConstraint:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7058643580303698515}
+  m_Enabled: 0
+  serializedVersion: 2
+  m_Weight: 1
+  m_RotationAtRest: {x: 0, y: 0, z: 0}
+  m_RotationOffset: {x: 0, y: 0, z: 0}
+  m_AffectRotationX: 1
+  m_AffectRotationY: 1
+  m_AffectRotationZ: 1
+  m_Active: 1
+  m_IsLocked: 0
+  m_Sources:
+  - sourceTransform: {fileID: 0}
+    weight: 1
 --- !u!1001 &3466975725283807826
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -620,7 +710,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
-    m_AddedGameObjects: []
+    m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: 8700783698680967558, guid: fda0d848774be5b43a0537c998ebabc5, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4644354894670247739}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: fda0d848774be5b43a0537c998ebabc5, type: 3}
 --- !u!4 &4005834705475532217 stripped

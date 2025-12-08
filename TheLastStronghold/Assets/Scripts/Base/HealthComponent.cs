@@ -6,10 +6,14 @@ using UnityEngine;
 public class HealthComponent : MonoBehaviour
 {
     [Header("Health Settings")]
-    [SerializeField] private float maxHealth = 100f;
+    [SerializeField] private float maxHealth = 100;
     [SerializeField] private float currentHealth = 100f;
     public float Current => currentHealth;
-    public float MaxHealth => maxHealth;
+    public float MaxHealth
+    {
+        get => maxHealth;
+      
+    }
     public bool IsDead => currentHealth <= 0;
     //tạo event phát đi khi máu thay đổi (UI health bar có thể sử dụng để thay đổi)
     public event Action<float, float> OnHealthChanged;
@@ -49,5 +53,9 @@ public class HealthComponent : MonoBehaviour
         UpdateHealth(currentHealth + amount);
     }
 
-
+    /*
+     * inheriatance
+     * stattype , Function to calculate damage:
+     * damage = baseDamage + flatBonus ) * (1 + additivePercent) * (isCritical ? criticalMultiplier : 1) * variance * (1 - reductionFromArmor) * (1 + multiplicativePercent)
+     */
 }

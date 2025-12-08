@@ -12,7 +12,7 @@ public class PlayerStats : MonoBehaviour
   
 
     [Header("Cấu hình exp và level")]
-    [SerializeField] private StatConfigBase configBase;
+    [SerializeField] private ClassConfig configBase;
     private int level;
     private int currentExp;
     private int expToNextLevel;

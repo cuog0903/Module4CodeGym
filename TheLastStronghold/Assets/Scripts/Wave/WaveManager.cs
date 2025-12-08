@@ -68,7 +68,7 @@ public class WaveManager : MonoBehaviour
         spawner?.StartWave(plan);
 
     }
-    private int TotalCount(WavePlan plan)
+    public int TotalCount(WavePlan plan)
     {
         int total = 0;
         foreach(var count in plan.countsPerType)

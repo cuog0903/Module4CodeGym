@@ -14,6 +14,7 @@ public class EnemyPool : MonoBehaviour
 {
     public PoolEntry[] entries; // Mảng các mục pool để cấu hình trong Inspector
     private List<Queue<GameObject>> pools; // Danh sách các hàng đợi đối tượng cho mỗi mục pool
+    public RectTransform hpBarContainer;
     private void Awake()
     {
         IntializePools();
@@ -61,6 +62,11 @@ public class EnemyPool : MonoBehaviour
             return null;
         }
         GameObject obj = Instantiate(prefab, transform);// Tạo một đối tượng mới từ prefab
+        HealthBarSpawner hbs = obj.GetComponent<HealthBarSpawner>();
+        if (hbs != null)
+        {
+            hbs.SetHPBarContainer(hpBarContainer);
+        }
         var member = obj.GetComponent<PoolMember>();// Kiểm tra và thêm thành phần PoolMember nếu chưa có
         if (member == null)
             member = obj.AddComponent<PoolMember>();

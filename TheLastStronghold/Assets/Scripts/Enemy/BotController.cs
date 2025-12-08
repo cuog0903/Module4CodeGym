@@ -1,37 +1,36 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
+using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.AI;
-
 [RequireComponent(typeof(NavMeshAgent))]
 [RequireComponent(typeof(Animator))]
+[RequireComponent(typeof(CharacterController))]
 public class BotController : MonoBehaviour
 {
-    public enum Mode
-    {
-        ApproachingStone,
-        Normal
-    }
+    EnemyController enemyController;
+    public enum Mode { ApproachingStone, Normal }
 
     [Header("Speeds")]
-    public float walkSpeed = 2f;
-    public float runSpeed = 5f;
+    public float walkSpeed = 1f;
+    public float runSpeed = 3f;
 
     [Header("Distances")]
-    [Tooltip("Khi đạt đến khoảng cách này Bot chuyển từ chạy sang đi bộ (vẫn tiến về phía Stone)")]
     public float stoneApproachDistance = 3.0f;
-    [Tooltip("Khoảng cách tới mục tiêu để dừng và tấn công")]
     public float stoppingDistance = 1.5f;
-    [Tooltip("Khoảng cách phát hiện và đuổi theo mục tiêu")]
     public float chaseRadius = 8f;
 
     [Header("Timing")]
     public float thinkInterval = 0.4f;
     public float attackCooldown = 1.0f;
 
+    [Header("Movement Setting")]
+    public float gravity = -9.81f;
+    public float moveSpeed = 5f;
+    public float rotationSpeed = 10f;
+
     [Header("Attack / Motion tuning")]
-    [Tooltip("Thời gian tạm dừng movement trong khi chiếu animation attack (s)")]
-    public float attackPauseDuration = 0.9f; // nên >= animation length hoặc dùng attackCooldown
+    public float attackPauseDuration = 0.9f;
 
     [Header("Targets references")]
     public Transform stoneTransform;
@@ -45,33 +44,33 @@ public class BotController : MonoBehaviour
     public string paramAttackIndex = "AttackIndex";
 
     [Header("Animation tuning")]
-    public float runThreshold = 3.2f;        // velocity threshold to consider running
-    public float moveEpsilon = 0.12f;        // small jitter threshold
+    public float runThreshold = 3.2f;
+    public float moveEpsilon = 0.12f;
 
-    // Optional: name of the attack state in animator to wait for (if you want to wait until animation finishes)
     [Header("Optional (wait for named attack state)")]
-    public string attackStateName = ""; // e.g. "Attack_0" or leave empty to not use
+    public string attackStateName = "";
 
-    // internals
     private NavMeshAgent agent;
     private Animator animator;
     private Transform playerTransform;
+    private CharacterController controller;
     private Mode mode = Mode.ApproachingStone;
     private float nextThinkTime = 0f;
     private float lastAttackTime = -999f;
     private Coroutine attackPauseCoroutine = null;
-    private bool isAttacking = false; // true trong lúc đang attack / pause
+    private bool isAttacking = false;
+    
 
-    private float nextAllowedAttackTime = 0f; // thời điểm lần tấn công tiếp theo được phép
-    [Tooltip("Small extra buffer after attack finishes before allowing next attack (s)")]
-    public float attackEndGrace = 0.18f; // 0.1-0.3s tránh nhảy liền
+    private Vector3 velocity;
+    private Vector3 moveDirection;
+
+    private float nextAllowedAttackTime = 0f;
+    public float attackEndGrace = 0.18f;
     private Transform currentAttackTarget = null;
 
-    // last animation bools (cache)
     private bool lastWalking = false;
     private bool lastRunning = false;
 
-    // forced animation flags (so UpdateAnimation doesn't overwrite them)
     private bool forceRunAnim = false;
     private bool forceWalkAnim = false;
 
@@ -79,27 +78,34 @@ public class BotController : MonoBehaviour
     {
         agent = GetComponent<NavMeshAgent>();
         animator = GetComponent<Animator>();
+        controller = GetComponent<CharacterController>();
+        enemyController = GetComponent<EnemyController>();
     }
 
     void Start()
     {
-        // find player if not assigned
-        GameObject p = GameObject.FindGameObjectWithTag(playerTag);
-        if (p != null) playerTransform = p.transform;
+        // disable automatic updates on agent - we sync manually
+        agent.updatePosition = false;
+        agent.updateRotation = false;
+
+        // ensure agent internal position aligns with transform to avoid initial drift
+        agent.Warp(transform.position);            // important to avoid agent thinking it's elsewhere
+        agent.nextPosition = transform.position;   // keep nextPosition synced
+
+        GameObject player = GameObject.FindGameObjectWithTag(playerTag);
+        if (player != null) playerTransform = player.transform;
         else Debug.LogWarning($"BotController: No GameObject found with tag '{playerTag}'.");
 
-        // find stone if not assigned
         if (stoneTransform == null && !string.IsNullOrEmpty(stoneTag))
         {
-            GameObject s = GameObject.FindGameObjectWithTag(stoneTag);
-            if (s != null) stoneTransform = s.transform;
+            GameObject stone = GameObject.FindGameObjectWithTag(stoneTag);
+            if (stone != null) stoneTransform = stone.transform;
             else Debug.LogWarning($"BotController: No Stone found with tag '{stoneTag}'.");
         }
 
         agent.stoppingDistance = stoppingDistance;
         agent.autoBraking = true;
 
-        // start by approaching stone (if available)
         if (stoneTransform != null)
         {
             mode = Mode.ApproachingStone;
@@ -107,8 +113,6 @@ public class BotController : MonoBehaviour
             agent.isStopped = false;
             agent.speed = runSpeed;
             SetDestinationIfNeeded(currentAttackTarget.position);
-
-            // force run anim until movement begins (avoid being overridden by velocity==0)
             forceRunAnim = true;
             forceWalkAnim = false;
             animator.SetBool(paramIsRunning, true);
@@ -126,26 +130,23 @@ public class BotController : MonoBehaviour
 
     void Update()
     {
-        // ApproachingStone: enforce run until within approach distance, then switch to Normal & walk
+        // NOTE: Remove direct CharacterController.Move here.
+        // Only keep state/speed/destination decisions in Update.
         if (mode == Mode.ApproachingStone && stoneTransform != null)
         {
+            // Use this block only to manage mode/animation flags and set destination.
             float distToStone = Vector3.Distance(transform.position, stoneTransform.position);
             if (distToStone <= stoneApproachDistance)
             {
-                // switch to walking speed, keep approaching but mark normal logic active
                 agent.speed = walkSpeed;
-
-                // force walking animation for a moment to avoid velocity lag override
                 forceWalkAnim = true;
                 forceRunAnim = false;
                 animator.SetBool(paramIsWalking, true);
                 animator.SetBool(paramIsRunning, false);
-
-                mode = Mode.Normal; // now also run normal decision logic (still will keep destination to stone)
+                mode = Mode.Normal;
             }
             else
             {
-                // still approaching far: ensure running speed & forced run anim
                 agent.speed = runSpeed;
                 forceRunAnim = true;
                 forceWalkAnim = false;
@@ -157,20 +158,83 @@ public class BotController : MonoBehaviour
             }
         }
 
-        // Think periodically to choose target
         if (Time.time >= nextThinkTime)
         {
             nextThinkTime = Time.time + thinkInterval;
             ThinkChooseTarget();
         }
+        // an toàn: in target info
+        Debug.Log($"BotController: trying to attack. currentAttackTarget: {(currentAttackTarget == null ? "NULL" : currentAttackTarget.name)}, " +
+                  $"botTeam: {this.GetComponent<UnitBase>()?.teamID}, targetTeam: {(currentAttackTarget == null ? "N/A" : (currentAttackTarget.GetComponent<UnitBase>() == null ? "no UnitBase" : currentAttackTarget.GetComponent<UnitBase>().teamID.ToString()))}");
 
-        // Update animation + attack (respect forced flags)
         UpdateAnimationAndAttacks();
+
+        if (currentAttackTarget != null && !agent.isStopped)
+        {
+            SetDestinationIfNeeded(currentAttackTarget.position);
+        }
+    }
+
+    // Movement and rotation happen ONLY here (LateUpdate) to avoid conflicts:
+    void LateUpdate()
+    {
+        MoveAlongAgent();
+    }
+
+    private void MoveAlongAgent()
+    {
+        if (agent == null || controller == null) return;
+
+        // If agent stopped or has no path, only apply gravity
+        if (agent.isStopped || !agent.hasPath)
+        {
+            if (controller.isGrounded) velocity.y = -2f;
+            else velocity.y += gravity * Time.deltaTime;
+
+            controller.Move(velocity * Time.deltaTime);
+            agent.nextPosition = transform.position; // keep sync
+            return;
+        }
+
+        // Compute horizontal delta from agent's internal nextPosition
+        Vector3 worldDelta = agent.nextPosition - transform.position;
+        worldDelta.y = 0f;
+        float dist = worldDelta.magnitude;
+
+        Vector3 horizontalMove = Vector3.zero;
+        if (dist > 0.01f)
+        {
+            Vector3 desired = agent.desiredVelocity;
+            desired.y = 0f;
+            if (desired.sqrMagnitude < 0.001f)
+                desired = worldDelta.normalized * agent.speed;
+
+            horizontalMove = desired.normalized * Mathf.Min(agent.speed * Time.deltaTime, dist);
+        }
+
+        // Gravity
+        if (controller.isGrounded)
+            velocity.y = -1f;
+        else
+            velocity.y += gravity * Time.deltaTime;
+
+        Vector3 move = horizontalMove + Vector3.up * velocity.y * Time.deltaTime;
+        controller.Move(move);
+
+        // Rotation smoothing based on horizontal movement
+        Vector3 lookDir = horizontalMove;
+        if (lookDir.sqrMagnitude > 0.001f)
+        {
+            Quaternion targetRot = Quaternion.LookRotation(lookDir.normalized);
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, rotationSpeed * Time.deltaTime);
+        }
+
+        // Sync agent internal pos to actual transform to avoid drift/jitter
+        agent.nextPosition = transform.position;
     }
 
     void ThinkChooseTarget()
     {
-        // compute distances to player and stone
         float distToPlayer = float.MaxValue;
         float distToStone = float.MaxValue;
         Vector3 pos = transform.position;
@@ -178,7 +242,6 @@ public class BotController : MonoBehaviour
         if (playerTransform != null) distToPlayer = Vector3.Distance(pos, playerTransform.position);
         if (stoneTransform != null) distToStone = Vector3.Distance(pos, stoneTransform.position);
 
-        // choose nearest
         Transform nearest = null;
         float nearestDist = float.MaxValue;
         if (playerTransform != null)
@@ -197,30 +260,23 @@ public class BotController : MonoBehaviour
             return;
         }
 
-        // if nearest is player and within chaseRadius => pursue player (run)
         if (nearest == playerTransform && distToPlayer <= chaseRadius)
         {
             currentAttackTarget = playerTransform;
             agent.isStopped = false;
             agent.speed = runSpeed;
             SetDestinationIfNeeded(currentAttackTarget.position);
-
-            // running state should be handled by UpdateAnimation (velocity or forced)
             return;
         }
 
-        // else: continue approaching stone (if exists)
         if (stoneTransform != null)
         {
             currentAttackTarget = stoneTransform;
             agent.isStopped = false;
-            // preserve speed: if we already switched to walk when close, keep walkSpeed
-            // If further away, ensure we have at least runSpeed earlier set in Start/Approaching flow
             SetDestinationIfNeeded(currentAttackTarget.position);
             return;
         }
 
-        // fallback: if no stone, chase player when in radius
         if (playerTransform != null && distToPlayer <= chaseRadius)
         {
             currentAttackTarget = playerTransform;
@@ -238,7 +294,6 @@ public class BotController : MonoBehaviour
     {
         if (animator == null || agent == null) return;
 
-        // Determine movement flags: either forced (ApproachingStone) or computed from velocity
         bool walking = false;
         bool running = false;
 
@@ -252,20 +307,24 @@ public class BotController : MonoBehaviour
         }
         else
         {
-            float speed = agent.velocity.magnitude;
+            // Prefer CharacterController.velocity; if too small, fallback to agent.desiredVelocity
+            float ccSpeed = controller.velocity.magnitude;
+            float agentSpeed = agent.desiredVelocity.magnitude;
+            float speed = ccSpeed;
+            if (speed < moveEpsilon * 0.5f) // fallback threshold
+                speed = agentSpeed;
+
             bool moving = speed > moveEpsilon;
             running = speed >= runThreshold;
             walking = moving && !running;
         }
 
-        // If attack pause in progress, zero movement flags
         if (attackPauseCoroutine != null)
         {
             walking = false;
             running = false;
         }
 
-        // Determine attack condition
         bool inAttackRange = false;
         if (currentAttackTarget != null)
         {
@@ -275,27 +334,41 @@ public class BotController : MonoBehaviour
 
         if (inAttackRange)
         {
-            walking = false;
-            running = false;
-
-            // strong guard: must not be currently attacking and must be after nextAllowedAttackTime
+            Debug.Log($"Botcontroller 1: currentAttackTarget: {(currentAttackTarget == null ? "NULL" : currentAttackTarget.name)}");
+            walking = false; running = false;
             if (!isAttacking && Time.time >= nextAllowedAttackTime)
             {
-                // begin attack
                 isAttacking = true;
                 lastAttackTime = Time.time;
-
-                int idx = Random.Range(0, 2);
-                animator.SetInteger(paramAttackIndex, idx);
+                int indexAttackType = Random.Range(0, 2);
+                animator.SetInteger(paramAttackIndex, indexAttackType);
                 animator.SetTrigger(paramAttackTrigger);
-                Debug.Log($"[ATTACK START] {gameObject.name} trigger attack idx={idx} time={Time.time:F2}");
+                agent.isStopped = true;
+                agent.updateRotation = false;
+                UnitBase targetUnit = null;
+                if (currentAttackTarget != null)
+                {
+                    targetUnit = currentAttackTarget.GetComponent<UnitBase>() ?? currentAttackTarget.GetComponentInParent<UnitBase>();
+                }
 
-                // start coroutine to wait for animator or timeout
+                // Diagnostic logs
+                Debug.Log($"BotController: resolved targetUnit: {(targetUnit == null ? "NULL" : targetUnit.name)}");
+                if (targetUnit != null)
+                {
+                    var hc = targetUnit.GetComponent<HealthComponent>();
+                    Debug.Log($"DEBUG: target '{targetUnit.name}' HealthComponent present: {(hc == null ? "NO" : "YES")}. Current={hc?.Current.ToString() ?? "N/A"}, Max={hc?.MaxHealth.ToString() ?? "N/A"}");
+                    var comps = targetUnit.GetComponents<Component>();
+                    string compNames = string.Join(", ", System.Array.ConvertAll(comps, c => c.GetType().Name));
+                    Debug.Log($"BotController: targetUnit components: {compNames}");
+              
+                }
+
+                enemyController.Attack(targetUnit);
+                Debug.Log($"Botcontroller: currentAttackTarget: {(currentAttackTarget == null ? "NULL" : currentAttackTarget.name)}");
                 if (attackPauseCoroutine != null) StopCoroutine(attackPauseCoroutine);
                 attackPauseCoroutine = StartCoroutine(WaitForAttackToFinishAndResume());
             }
 
-            // apply animation booleans only when changed
             if (walking != lastWalking)
             {
                 animator.SetBool(paramIsWalking, walking);
@@ -307,45 +380,53 @@ public class BotController : MonoBehaviour
                 lastRunning = running;
             }
 
-            // clear forced flags when not needed: if we forced run/walk but agent now has velocity that matches, we can clear them
-            // we only clear force flags if agent velocity indicates movement type consistent or after a few frames; keep simple:
             if (forceRunAnim)
             {
-                // if agent actually moves now above threshold, we can clear forced run so velocity drives anim further
-                if (agent.velocity.magnitude > moveEpsilon)
+                if (controller.velocity.magnitude > moveEpsilon)
                     forceRunAnim = false;
             }
             if (forceWalkAnim)
             {
-                if (agent.velocity.magnitude > moveEpsilon)
+                if (controller.velocity.magnitude > moveEpsilon)
                     forceWalkAnim = false;
             }
         }
+        else
+        {
+            // apply animator states when not in attack range
+            if (walking != lastWalking)
+            {
+                animator.SetBool(paramIsWalking, walking);
+                lastWalking = walking;
+            }
+            if (running != lastRunning)
+            {
+                animator.SetBool(paramIsRunning, running);
+                lastRunning = running;
+            }
+        }
     }
+
     private IEnumerator WaitForAttackToFinishAndResume()
     {
-        // immediate stop movement
         bool prevStopped = agent.isStopped;
         agent.isStopped = true;
-        agent.velocity = Vector3.zero;
+        // don't set agent.velocity directly
 
-        float timeout = Mathf.Max(attackPauseDuration, attackCooldown) + 0.05f; // cap timeout
+        float timeout = Mathf.Max(attackPauseDuration, attackCooldown) + 0.05f;
         float startT = Time.time;
         bool enteredAttackState = false;
 
-        // If caller provided attackStateName, try to wait until animator enters that state
         if (!string.IsNullOrEmpty(attackStateName))
         {
-            // wait a bit for animator to transition in
             float t0 = Time.time;
-            float waitToEnterMax = 0.25f; // give some frames for transition to happen
+            float waitToEnterMax = 0.25f;
             while (Time.time - t0 < waitToEnterMax)
             {
                 var si = animator.GetCurrentAnimatorStateInfo(0);
                 if (si.IsName(attackStateName))
                 {
                     enteredAttackState = true;
-                    Debug.Log($"[ATTACK] {gameObject.name} animator entered attack state '{attackStateName}' time={Time.time:F2}");
                     break;
                 }
                 yield return null;
@@ -354,144 +435,28 @@ public class BotController : MonoBehaviour
 
         if (enteredAttackState)
         {
-            // Now wait until attack state exits or timeout
             while (Time.time - startT < timeout)
             {
                 var si = animator.GetCurrentAnimatorStateInfo(0);
-                if (!si.IsName(attackStateName))
-                {
-                    // attack state finished
-                    Debug.Log($"[ATTACK] {gameObject.name} animator exited attack state '{attackStateName}' time={Time.time:F2}");
-                    break;
-                }
+                if (!si.IsName(attackStateName)) break;
                 yield return null;
             }
         }
         else
         {
-            // fallback: animator didn't enter named attack state (name mismatch or not provided)
-            // wait full timeout to ensure animation/cooldown elapses
-            Debug.Log($"[ATTACK] {gameObject.name} animator did NOT enter named state '{attackStateName}', fallback wait {timeout:F2}s");
             yield return new WaitForSeconds(timeout);
         }
 
-        // small grace after finishing so we don't immediately retrigger
         yield return new WaitForSeconds(attackEndGrace);
 
-        // resume
         agent.isStopped = prevStopped;
         attackPauseCoroutine = null;
         isAttacking = false;
-        nextAllowedAttackTime = Time.time + attackCooldown; // enforce cooldown after finishing
-        Debug.Log($"[ATTACK END] {gameObject.name} time={Time.time:F2} nextAllowedAttackAt={nextAllowedAttackTime:F2}");
+        nextAllowedAttackTime = Time.time + attackCooldown;
 
         if (currentAttackTarget != null && !agent.isStopped)
             SetDestinationIfNeeded(currentAttackTarget.position);
     }
-    //private IEnumerator WaitForAttackEndAndResume()
-    //{
-    //    // Immediately stop agent movement
-    //    bool prevStopped = agent.isStopped;
-    //    agent.isStopped = true;
-    //    agent.velocity = Vector3.zero;
-
-    //    float timeout = Mathf.Max(attackPauseDuration, attackCooldown);
-    //    float t0 = Time.time;
-
-    //    if (!string.IsNullOrEmpty(attackStateName))
-    //    {
-    //        // Wait until animator enters the attack state
-    //        // then wait until it leaves (or timeout)
-    //        bool entered = false;
-    //        while (Time.time - t0 < timeout)
-    //        {
-    //            var info = animator.GetCurrentAnimatorStateInfo(0);
-    //            if (info.IsName(attackStateName))
-    //            {
-    //                entered = true;
-    //                break;
-    //            }
-    //            yield return null;
-    //        }
-
-    //        if (entered)
-    //        {
-    //            // now wait until it exits attackStateName or timeout
-    //            while (Time.time - t0 < timeout && animator.GetCurrentAnimatorStateInfo(0).IsName(attackStateName))
-    //                yield return null;
-    //        }
-    //        else
-    //        {
-    //            // fallback: wait full timeout
-    //            yield return new WaitForSeconds(timeout);
-    //        }
-    //    }
-    //    else
-    //    {
-    //        // no state name provided: just wait timeout
-    //        yield return new WaitForSeconds(timeout);
-    //    }
-
-    //    // resume movement
-    //    agent.isStopped = prevStopped;
-    //    attackPauseCoroutine = null;
-    //    isAttacking = false;
-    //    Debug.Log($"[ATTACK END] {gameObject.name} time={Time.time:F2}");
-
-    //    // reissue destination if still have target
-    //    if (currentAttackTarget != null && !agent.isStopped)
-    //        SetDestinationIfNeeded(currentAttackTarget.position);
-    //}
-
-    //IEnumerator AttackPauseRoutine(float seconds)
-    //{
-    //    // Immediately stop agent
-    //    bool prevStopped = agent.isStopped;
-    //    agent.isStopped = true;
-
-    //    // zero velocity properly
-    //    agent.velocity = Vector3.zero;
-
-    //    // Optional: if you want to wait for animator attack state to finish,
-    //    // you can wait until animator no longer in state name attackStateName (if provided).
-    //    float start = Time.time;
-    //    if (!string.IsNullOrEmpty(attackStateName))
-    //    {
-    //        // wait until animator enters attack state then exits, but with cap by seconds
-    //        float timeout = seconds;
-    //        float t0 = Time.time;
-    //        // wait a tiny bit for animator to switch
-    //        yield return null;
-    //        // wait until in attack state or time exceeded
-    //        while (Time.time - t0 < timeout)
-    //        {
-    //            var st = animator.GetCurrentAnimatorStateInfo(0);
-    //            if (st.IsName(attackStateName))
-    //            {
-    //                // now wait until it exits or timeout
-    //                while (Time.time - t0 < timeout && animator.GetCurrentAnimatorStateInfo(0).IsName(attackStateName))
-    //                    yield return null;
-    //                break;
-    //            }
-    //            yield return null;
-    //        }
-    //    }
-    //    else
-    //    {
-    //        // just wait given seconds
-    //        yield return new WaitForSeconds(seconds);
-    //    }
-
-    //    // resume movement
-    //    agent.isStopped = prevStopped;
-    //    attackPauseCoroutine = null;
-
-    //    // re-set destination if still have target
-    //    if (currentAttackTarget != null && !agent.isStopped)
-    //    {
-    //        SetDestinationIfNeeded(currentAttackTarget.position);
-    //    }
-    //}
 
     void SetDestinationIfNeeded(Vector3 worldPos)
     {
@@ -503,24 +468,6 @@ public class BotController : MonoBehaviour
         if ((agent.destination - worldPos).sqrMagnitude > 0.25f)
         {
             agent.SetDestination(worldPos);
-        }
-    }
-
-    // Public setter for stone
-    public void SetStone(Transform stone)
-    {
-        stoneTransform = stone;
-        if (stoneTransform != null)
-        {
-            mode = Mode.ApproachingStone;
-            currentAttackTarget = stoneTransform;
-            agent.isStopped = false;
-            agent.speed = runSpeed;
-            SetDestinationIfNeeded(stoneTransform.position);
-            forceRunAnim = true;
-            forceWalkAnim = false;
-            animator.SetBool(paramIsRunning, true);
-            animator.SetBool(paramIsWalking, false);
         }
     }
 

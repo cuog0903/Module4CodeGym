@@ -176,5 +176,12 @@ public class PlayerMovementController : MonoBehaviour
     }
     public void ForceJump() => jumpPressed = true;
     public void ForceSprint(bool on) => sprintPressed = on;
+    public void DisableAllInput()
+    {
+        moveAction.Disable();
+        sprintAction.Disable();
+        jumpAction.Disable();
+
+    }
 
 }

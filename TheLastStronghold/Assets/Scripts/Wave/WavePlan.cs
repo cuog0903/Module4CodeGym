@@ -11,7 +11,7 @@ public struct WavePlan
     {
         this.round = round;
         countsPerType = new Dictionary<int, int>();
-        spawnInterval = 0.4f;
+        spawnInterval = 1f;
     }
 
 }

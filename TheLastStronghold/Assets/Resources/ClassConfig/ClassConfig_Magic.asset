@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9f7f091cb96a22e45adc32c547e7dc13, type: 3}
+  m_Name: ClassConfig_Magic
+  m_EditorClassIdentifier: 
+  uniqueID: magic_01
+  teamID: Player
+  className: Mage
+  maxHP: 500
+  attack: 100
+  defense: 20
+  startLevel: 1
+  startExp: 0
+  startExpToNext: 100
+  expRateEachLevel: 1.2

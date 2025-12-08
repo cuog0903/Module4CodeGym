@@ -3,20 +3,30 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
+using System.Security.Cryptography;
+
 public abstract class UnitBase : MonoBehaviour, IAttackable
 {
     [Header("Unit Infomation")]
     //public UnitStats stats; //tham chiếu đến cấu hình UnitStats
-    public int teamID; //Phan biet Player, Enemy, Trap (xác định phe, tránh đấm nhầm đồng minh)
-    public string classID; //ID Phân loại dùng để lấy dữ liệu cấu hình từ Config
-    //protected float currentHealth; // should remove
+    public string teamID; //Phan biet Player, Enemy, Trap (xác định phe, tránh đấm nhầm đồng minh)
+    public string unitName; //Tên đơn vị
+
+    [Header("Config")]
+    [Tooltip("Assign a per-unit ScriptableObject config(EnemyConfig, PlayerConfig, StoneConfig, ...).)")]
+    public ScriptableObject unitConfig; //Tham chiếu đến cấu hình cụ thể của từng loại Unit (EnemyConfig, PlayerConfig, StoneConfig,...)
+
+
+
     protected bool isDead;
     public bool IsDead => isDead; //Kiểm tra trạng thái đã chết hay chưa
 
     [Header("Combat Components")] //composition over inheritance
-    protected HealthComponent health; //Tham chiếu tới Component chuyên sử lý máu, gắn vào các Unit kế thừa UnitBase
-    protected AttackComponent attackComponent; //tham chiếu tói component chuyên xử lý tấn công, gắn vào các unit kế thùa UnitBase
+    private HealthComponent health; //Tham chiếu tới Component chuyên sử lý máu, gắn vào các Unit kế thừa UnitBase
+    private AttackComponent attackComponent; //tham chiếu tói component chuyên xử lý tấn công, gắn vào các unit kế thùa UnitBase
     public Transform AttackPoint;//Điểm phát ra đòn đánh, (có thể được gắn trên tay hoặc vũ khí của player sử dụng MeleeAttack)
+
+
     //Event System
     //Observer pattern – giúp tách logic xử lý UI, AI, hiệu ứng ra khỏi code combat.
     public event Action<UnitBase> OnTakeDamage; //Sự kiện phát đi khi unit nhận sát thương các UI, AI, hiệu ứng có thể đăng ký lắng nghe
@@ -24,32 +34,31 @@ public abstract class UnitBase : MonoBehaviour, IAttackable
     public event Action<UnitBase> OnDeath;
 
     //Lấy config class bao gồm stats, anim...
-    public ClassConfig classConfig {
-        get
-        {
-            return ConfigManager.GetClassConfig(classID);
-        }
-    } 
+
 
     protected virtual void Awake()
     {
         health = GetComponent<HealthComponent>();
-        attackComponent = GetComponent<AttackComponent>();
-    }
-    protected virtual void Start()
-    {
-        //currentHealth = stats != null ? stats.maxHealth : 100f;
+        attackComponent = GetComponent<AttackComponent>();     
+        //Đảm bảo HealthComponent tồn tại, Max/current health được thiết lập đúng
         if (health != null)
         {
-            float initHealth = classConfig != null && classConfig.stats != null
-          ? classConfig.stats.maxHealth
-          : 100f;
-
-            health.SetHealth(initHealth);
+            try
+            {
+                health.SetHealth(health.MaxHealth);
+                health.OnHealthChanged += NotifyHealthChanged; //Đăng ký lắng nghe sự kiện thay đổi máu từ HealthComponent
+               
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"Lỗi khi thiết lập HealthComponent cho {name}: {e.Message}");
+            }
         }
-    }
 
-   bool IAttackable.isDead => isDead;
+    }
+    
+    
+    bool IAttackable.isDead => isDead;
 
     //Logic nhận sát thương
     //Logic: Nếu đã chết thì thôi ko đánh
@@ -65,6 +74,7 @@ public abstract class UnitBase : MonoBehaviour, IAttackable
         if (health != null && health.Current <= 0)
             Die();
     }
+    
     public virtual void NotifyHealthChanged(float current, float max)
     {
         OnTakeDamage?.Invoke(this);
@@ -77,9 +87,9 @@ public abstract class UnitBase : MonoBehaviour, IAttackable
         OnDeath?.Invoke(this);//Phát event để các hệ thống đăng ký nhận event biết
     }
     //GỌi sang AttackComponent để xử lý logic attack
-    public virtual void Attack(UnitBase target) 
+    public virtual void Attack(UnitBase target)
     {
-        if (!isDead && attackComponent != null) 
+        if (!isDead && attackComponent != null)
         {
             attackComponent.PerformAttack(target);
         }

@@ -76,6 +76,7 @@ public class WaveSpawner : MonoBehaviour, ISpawner
             Debug.LogWarning($"WaveSpawner: pool returned null for type {typeIndex}");
             return;
         }
+
         var enemyCtrl = gameObject.GetComponent<EnemyController>();
         if (enemyCtrl != null)
         {
